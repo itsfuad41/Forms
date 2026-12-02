@@ -1,0 +1,59 @@
+# GHIT Employee (Operator) Information Form
+
+GitHub Pages site + Google Apps Script backend. No packages to install and no build step.
+
+| File | Use |
+|---|---|
+| index.html | Public form |
+| admin.html | Staff area (login required) |
+| config.js | Apps Script URL |
+| assets/ | Form, editor, rules, style |
+| apps-script/ | Backend for Google |
+
+## 1. Google setup (use the company Google account)
+1. Create an empty Google Sheet and a parent Drive folder. Keep both private.
+2. Open https://script.google.com > New project.
+3. Add script files Code, Core and DefaultForm, and paste the matching files from apps-script/.
+4. Project Settings: set time zone Asia/Dhaka. Under Script properties add ADMIN_KEY with a long random value (12+ characters).
+5. Select the function `setup`, press Run, and allow access.
+6. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
+7. Copy the URL ending in /exec.
+
+(appsscript.json is only needed if you use clasp.)
+
+## 2. GitHub
+1. Put the URL in config.js. Never put ADMIN_KEY in any file.
+2. Upload everything to a repository.
+3. Settings > Pages > Deploy from a branch > main > / (root).
+
+## 3. Connect
+Open <site>/admin.html. Username `owner`, password = ADMIN_KEY.
+In **Batch and storage**: paste the Sheet link, tab name and parent folder link, add your Training Batch, choose Excel/text, then Save settings.
+Send a test response and check the Sheet and the folder.
+
+## Staff roles
+| Role | Edit form | Responses list | Batch and storage | Users |
+|---|---|---|---|---|
+| Owner | yes | yes | yes | yes |
+| Manager | yes | yes | yes | no |
+| Editor | yes | no | no | no |
+| Viewer | no | yes | no | no |
+
+The public form needs no login. Logins end after 6 hours or sooner.
+Login roles control the website only. Drive and Sheet access is shared separately in Google.
+
+Staff area top bar: choose or add the **Training Batch** (main folder). Click a response row to see every answer, then Print if needed.
+
+## Folders
+Parent folder / Training Batch / Operator Id / uploads + Answers (.xlsx and/or .txt)
+Change the current batch before a new batch starts submitting.
+
+## Updating the backend
+After changing script files: run `setup` again (to allow new permissions), then Deploy > Manage deployments > Edit > New version. The URL stays the same.
+Editing questions in admin.html needs no redeploy.
+
+## Notes
+- Anyone with the form link can submit, and file uploads do not require Google sign-in.
+- Unless "one response per Operator Id" is on, submitting an existing Operator Id adds files to the same folder (nothing is overwritten).
+  Anyone can type any ID, so check submissions.
+- Files: 30 MB total per response. Apps Script daily quotas apply.
