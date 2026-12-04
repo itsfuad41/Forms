@@ -11,7 +11,7 @@ function startAdmin(app,call){
   function login(msg){
     token=''; me=null; data=null; cur=''; fd=null; app.textContent=''; applyTheme(app,{});
     var u=text('Username'), p=text('Password','password');
-    var go=function(){ return call({action:'login',username:u.value.trim(),password:p.value}).then(function(j){ token=j.token; me=j.user; data=j.data; return openForm(data.forms[0]?data.forms[0].id:''); }); };
+    var go=function(){ return call({action:'login',username:u.value.trim(),password:p.value}).then(function(j){ if(!j.data||!j.data.forms) throw new Error('The Google Apps Script is an older version. Paste the new Code.gs, Core.gs and DefaultForm.gs, run setup, then Deploy > Manage deployments > Edit > New version.'); token=j.token; me=j.user; data=j.data; return openForm(data.forms[0]?data.forms[0].id:''); }); };
     p.onkeydown=function(e){ if(e.key==='Enter') go().catch(function(x){login(x.message);}); };
     app.append(h('div',{class:'card head'},h('h1',{},'Staff login'),u,p,h('div',{class:'err'},msg||''),action('Log in',go),h('div',{class:'desc'},'Owner: username "owner", password = your admin key.')));
   }
