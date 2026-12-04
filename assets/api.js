@@ -7,5 +7,5 @@ function readFile(f){ return new Promise(function(res,rej){ var r=new FileReader
 function sendResponse(p){
   var jobs=[],answers=Object.assign({},p.answers);
   Object.keys(answers).forEach(function(k){ var v=answers[k]; if(Array.isArray(v)&&v[0]&&v[0].file) jobs.push(Promise.all(v.map(readFile)).then(function(l){answers[k]=l;})); });
-  return Promise.all(jobs).then(function(){ return api({action:'submit',answers:answers,submissionId:p.submissionId,website:p.website}); }).then(function(){return null;});
+  return Promise.all(jobs).then(function(){ return api({action:'submit',formId:window.FORM_ID,answers:answers,submissionId:p.submissionId,website:p.website}); }).then(function(){return null;});
 }

@@ -47,3 +47,5 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-seri
 @media print{.tabs,.mini,.savebar{display:none!important}body{background:#fff}.card{box-shadow:none}}
 
 .devfoot{max-width:720px;margin:10px auto 30px;padding:0 16px;text-align:center;font-size:13px;color:#5f6368;display:flex;flex-direction:column;gap:2px}.devfoot b{color:#333;font-size:14px}.devfoot a{color:var(--theme,#673ab7)}
+
+.formlink{display:block;text-decoration:none;color:inherit}.formlink:hover{box-shadow:0 2px 10px rgba(80,60,160,.25)}code{font-size:12px;word-break:break-all;background:#f1f3f9;padding:6px 8px;border-radius:6px}

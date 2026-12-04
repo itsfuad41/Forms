@@ -31,6 +31,10 @@ Open <site>/admin.html. Username `owner`, password = ADMIN_KEY.
 In **Batch and storage**: paste the Sheet link, tab name and parent folder link, add your Training Batch, choose Excel/text, then Save settings.
 Send a test response and check the Sheet and the folder.
 
+## Many forms
+Owner: staff area > **Forms** > add a form (blank or a copy). Every form has its own link `.../?form=<id>`, its own Sheet, tab, Drive folder, Training Batches and settings (set them in **Batch and storage**). The site home link lists every form that has "Show on the home page" ticked; if only one form is listed, the home link opens it directly.
+Staff users can be limited to chosen forms (Users > Forms this user can open). Owner always sees all forms.
+
 ## Staff roles
 | Role | Edit form | Responses list | Batch and storage | Users |
 |---|---|---|---|---|
@@ -47,6 +51,9 @@ Staff area top bar: choose or add the **Training Batch** (main folder). Click a 
 ## Folders
 Parent folder / Training Batch / Operator Id / uploads + Answers (.xlsx and/or .txt)
 Change the current batch before a new batch starts submitting.
+
+## Updating from an older version
+Replace the files, then in Apps Script run `setup` once. It moves your existing form and settings into form id `main` and keeps your staff users.
 
 ## Updating the backend
 After changing script files: run `setup` again (to allow new permissions), then Deploy > Manage deployments > Edit > New version. The URL stays the same.

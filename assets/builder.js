@@ -66,16 +66,16 @@ function renderBuilder(root,form,save,extra){
     var types=Object.keys(Core.TYPES).map(function(k){return [k,Core.TYPES[k]];});
     return h('div',{class:'card q'},h('div',{class:'row wrap'},input(q,'title','Question','txt grow'),select(q.type,types,function(v){q.type=v;delete q.validation;if(v!=='radio'&&v!=='dropdown'){q.branching=false;(q.options||[]).forEach(function(o){delete o.goto;});}draw();},'Question type')),
       input(q,'description','Description (optional)'),imagePicker(q,'image','Question picture (optional)'),body(q),
-      h('div',{class:'row wrap'},'Special use',select(q.role||'',[['','None'],['operatorId','Operator ID (names the Drive folder)'],['name','Full name'],['email','Respondent email']],function(v){ if(v) Core.questions(form).forEach(function(x){if(x.role===v)delete x.role;}); q.role=v||undefined; draw(); },'Special use'),toggle(q,'required','Required')),tools);
+      h('div',{class:'row wrap'},'Special use',select(q.role||'',[['','None'],['operatorId','Folder name, e.g. Operator ID (names the Drive folder)'],['name','Full name'],['email','Respondent email']],function(v){ if(v) Core.questions(form).forEach(function(x){if(x.role===v)delete x.role;}); q.role=v||undefined; draw(); },'Special use'),toggle(q,'required','Required')),tools);
   }
   function draw(){
     var y=window.scrollY; root.textContent='';
     form.sections.forEach(function(s){s.items.forEach(function(q){ if((q.options||[]).some(function(o){return o.goto;})) q.branching=true; });});
-    var s=form.settings;
+    var s=form.settings; if(s.listed===undefined) s.listed=true;
     root.append(h('div',{class:'card head'},input(form,'title','Form title','txt big'),input(form,'description','Form description','txt','area')),
       h('details',{class:'card',open:settingsOpen,ontoggle:function(){settingsOpen=this.open;}},h('summary',{},'Settings and theme'),h('div',{class:'row'},'Theme colour',input(s,'themeColor','Theme colour','color','color')),imagePicker(s,'headerImage','Header banner'),imagePicker(s,'backgroundImage','Page background picture'),
         h('div',{class:'row'},'Background colour',input(s,'backgroundColor','Background colour','color','color')),
-        toggle(s,'accepting','Accepting responses'),toggle(s,'progressBar','Show progress bar'),toggle(s,'shuffle','Shuffle question order'),toggle(s,'anotherLink','Show "Submit another response"'),h('div',{class:'row wrap'},'Open from',input(s,'openFrom','Open from','txt grow','datetime-local'),'Close at',input(s,'closeAt','Close at','txt grow','datetime-local')),h('div',{class:'desc'},'Bangladesh time. Leave empty for no schedule.'),
+        toggle(s,'accepting','Accepting responses'),toggle(s,'listed','Show on the home page list'),toggle(s,'progressBar','Show progress bar'),toggle(s,'shuffle','Shuffle question order'),toggle(s,'anotherLink','Show "Submit another response"'),h('div',{class:'row wrap'},'Open from',input(s,'openFrom','Open from','txt grow','datetime-local'),'Close at',input(s,'closeAt','Close at','txt grow','datetime-local')),h('div',{class:'desc'},'Bangladesh time. Leave empty for no schedule.'),
         h('div',{class:'row wrap'},'Response limit',input(s,'maxResponses','No limit','txt num','number')),toggle(s,'onePerId','Only one response per Operator Id'),input(s,'confirmation','Confirmation message'),input(s,'closedMessage','Message when closed')));
     if(extra) root.append(extra);
     form.sections.forEach(function(sec,si){
@@ -88,7 +88,7 @@ function renderBuilder(root,form,save,extra){
       root.append(h('div',{class:'row wrap add'},btn('+ Add question',function(){add('radio');}),btn('+ Title',function(){add('title');}),btn('+ Image',function(){add('image');}),btn('+ Video',function(){add('video');}),btn('+ Add section',function(){form.sections.splice(si+1,0,{id:uid('s'),title:'Untitled section',description:'',after:'next',items:[]});change();})),
         h('div',{class:'row wrap'},'After section '+(si+1),select(sec.after||'next',gotos(),function(v){sec.after=v;},'After section')));
     });
-    root.append(h('div',{class:'savebar'},h('button',{class:'btn',onclick:function(){ var b=this; if(!Core.questions(form).some(function(q){return q.role==='operatorId';})){status.textContent='Set one question as "Operator ID" first.';return;} b.disabled=true; status.textContent='Saving…'; save(form).then(function(){status.textContent='Saved ✓';},function(e){status.textContent=e.message;}).then(function(){b.disabled=false;}); }},'Save form'),status));
+    root.append(h('div',{class:'savebar'},h('button',{class:'btn',onclick:function(){ var b=this; if(!Core.questions(form).some(function(q){return q.role==='operatorId';})){status.textContent='Set one question as "Folder name (Operator ID)" first.';return;} b.disabled=true; status.textContent='Saving…'; save(form).then(function(){status.textContent='Saved ✓';},function(e){status.textContent=e.message;}).then(function(){b.disabled=false;}); }},'Save form'),status));
     window.scrollTo(0,y);
   }
   draw();
