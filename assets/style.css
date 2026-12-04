@@ -45,3 +45,5 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-seri
 .wrap-page{max-width:720px}.clickrow{cursor:pointer}.clickrow:hover td{background:#f3f1fb}
 .qa td:first-child{font-weight:600;width:40%;text-align:left;vertical-align:top;color:#444}.qa td{text-align:left;vertical-align:top;word-break:break-word}
 @media print{.tabs,.mini,.savebar{display:none!important}body{background:#fff}.card{box-shadow:none}}
+
+.devfoot{max-width:720px;margin:10px auto 30px;padding:0 16px;text-align:center;font-size:13px;color:#5f6368;display:flex;flex-direction:column;gap:2px}.devfoot b{color:#333;font-size:14px}.devfoot a{color:var(--theme,#673ab7)}
