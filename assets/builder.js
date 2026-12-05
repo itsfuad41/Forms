@@ -9,7 +9,8 @@ function shrinkImage(file){
     img.src=url;
   });
 }
-function renderBuilder(root,form,save,extra){
+function renderBuilder(root,form,save,extra,opts){
+  var own=!(opts&&opts.schedule===false); /* open/close times, limit and closed message belong to the owner */
   var uid=function(p){return p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);};
   var status=h('span',{class:'desc'},'');
   var settingsOpen=false;
@@ -76,18 +77,23 @@ function renderBuilder(root,form,save,extra){
     root.append(h('div',{class:'card head'},input(form,'title','Form title','txt big'),input(form,'description','Form description','txt','area')),
       h('details',{class:'card',open:settingsOpen,ontoggle:function(){settingsOpen=this.open;}},h('summary',{},'Settings and theme'),h('div',{class:'row'},'Theme colour',input(s,'themeColor','Theme colour','color','color')),imagePicker(s,'headerImage','Header banner'),imagePicker(s,'backgroundImage','Page background picture'),
         h('div',{class:'row'},'Background colour',input(s,'backgroundColor','Background colour','color','color')),
-        toggle(s,'accepting','Accepting responses'),toggle(s,'listed','Show on the home page list'),toggle(s,'progressBar','Show progress bar'),toggle(s,'shuffle','Shuffle question order'),toggle(s,'anotherLink','Show "Submit another response"'),h('div',{class:'row wrap'},'Open from',input(s,'openFrom','Open from','txt grow','datetime-local'),'Close at',input(s,'closeAt','Close at','txt grow','datetime-local')),h('div',{class:'desc'},'Bangladesh time. Leave empty for no schedule.'),
-        h('div',{class:'row wrap'},'Response limit',input(s,'maxResponses','No limit','txt num','number')),toggle(s,'onePerId','Only one response per Operator Id'),input(s,'confirmation','Confirmation message'),input(s,'closedMessage','Message when closed')));
+        own?toggle(s,'accepting','Accepting responses'):null,toggle(s,'listed','Show on the home page list'),toggle(s,'progressBar','Show progress bar'),toggle(s,'shuffle','Shuffle question order'),toggle(s,'anotherLink','Show "Submit another response"'),own?[h('div',{class:'row wrap'},'Open from',input(s,'openFrom','Open from','txt grow','datetime-local'),'Close at',input(s,'closeAt','Close at','txt grow','datetime-local')),h('div',{class:'desc'},'Bangladesh time. Leave empty for no schedule.')]:null,
+        own?h('div',{class:'row wrap'},'Response limit',input(s,'maxResponses','No limit','txt num','number')):null,toggle(s,'onePerId','Only one response per Operator Id'),input(s,'confirmation','Confirmation message'),own?input(s,'closedMessage','Message when closed'):null));
     if(extra) root.append(extra);
     form.sections.forEach(function(sec,si){
       root.append(h('div',{class:'card sec'},h('div',{class:'bar'},'Section '+(si+1)+' of '+form.sections.length),input(sec,'title','Section title'),input(sec,'description','Section description','txt','area'),imagePicker(sec,'image','Section title picture (optional)'),
         h('div',{class:'row end'},btn('↑ Section',function(){if(si>0)move(form.sections,si,-1);},'Move section up'),btn('↓ Section',function(){move(form.sections,si,1);},'Move section down'),
         btn('Duplicate section',function(){var c=JSON.parse(JSON.stringify(sec));c.id=uid('s');c.items.forEach(function(q){q.id=uid('q');delete q.role;});form.sections.splice(si+1,0,c);change();}),
         form.sections.length>1?btn('Delete section',function(){ if(!confirm('Delete this section and its questions?'))return; form.sections.splice(si,1); form.sections.forEach(function(x){ if(x.after===sec.id)x.after='next'; x.items.forEach(function(q){(q.options||[]).forEach(function(o){if(o.goto===sec.id)delete o.goto;});});}); change(); }):null)));
-      sec.items.forEach(function(q,i){root.append(card(sec,q,i));});
-      var add=function(type){ sec.items.push(Core.STATIC[type]?{id:uid('t'),type:type,title:''}:{id:uid('q'),type:type,title:'Untitled question',required:false}); change(); };
-      root.append(h('div',{class:'row wrap add'},btn('+ Add question',function(){add('radio');}),btn('+ Title',function(){add('title');}),btn('+ Image',function(){add('image');}),btn('+ Video',function(){add('video');}),btn('+ Add section',function(){form.sections.splice(si+1,0,{id:uid('s'),title:'Untitled section',description:'',after:'next',items:[]});change();})),
-        h('div',{class:'row wrap'},'After section '+(si+1),select(sec.after||'next',gotos(),function(v){sec.after=v;},'After section')));
+      /* Add buttons sit right under each question and insert the new item there (like Google Forms) */
+      var addBar=function(pos){
+        var put=function(type){ sec.items.splice(pos,0,Core.STATIC[type]?{id:uid('t'),type:type,title:''}:{id:uid('q'),type:type,title:'Untitled question',required:false}); change(); };
+        var split=function(){ var tail=sec.items.splice(pos), ns={id:uid('s'),title:'Untitled section',description:'',after:sec.after||'next',items:tail}; sec.after='next'; form.sections.splice(si+1,0,ns); change(); };
+        return h('div',{class:'row wrap add'},btn('+ Question',function(){put('radio');},'Add question here'),btn('+ Title',function(){put('title');},'Add title here'),btn('+ Image',function(){put('image');},'Add image here'),btn('+ Video',function(){put('video');},'Add video here'),btn('+ Section',split,'Add section here'));
+      };
+      if(!sec.items.length) root.append(addBar(0));
+      sec.items.forEach(function(q,i){root.append(card(sec,q,i),addBar(i+1));});
+      root.append(h('div',{class:'row wrap'},'After section '+(si+1),select(sec.after||'next',gotos(),function(v){sec.after=v;},'After section')));
     });
     root.append(h('div',{class:'savebar'},h('button',{class:'btn',onclick:function(){ var b=this; if(!Core.questions(form).some(function(q){return q.role==='operatorId';})){status.textContent='Set one question as "Folder name (Operator ID)" first.';return;} b.disabled=true; status.textContent='Saving…'; save(form).then(function(){status.textContent='Saved ✓';},function(e){status.textContent=e.message;}).then(function(){b.disabled=false;}); }},'Save form'),status));
     window.scrollTo(0,y);

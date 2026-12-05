@@ -9,6 +9,6 @@ function home(list){
 if(!CONFIG.API_URL) app.textContent='Setup needed: add the Apps Script URL in config.js.';
 else {
   var id=new URLSearchParams(location.search).get('form');
-  (id?openForm(id):getJson(CONFIG.API_URL).then(function(j){ if(!j.forms){ if(j.form){ window.FORM_ID=''; return renderForm(app,j.form,sendResponse); } throw new Error('old backend'); } return j.forms.length===1?openForm(j.forms[0].id):home(j.forms); }))
+  (id?openForm(id):getJson(CONFIG.API_URL).then(function(j){ if(!j.forms){ if(j.form){ window.FORM_ID=''; return renderForm(app,j.form,sendResponse); } throw new Error('old backend'); } return (j.total===undefined?j.forms.length:j.total)===1&&j.forms.length===1?openForm(j.forms[0].id):home(j.forms); }))
     .catch(function(){ app.textContent='The form could not be loaded. Please refresh and try again.'; });
 }

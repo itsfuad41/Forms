@@ -26,7 +26,7 @@ function migrate_() {
       batch: P.getProperty('BATCH') || '', batches: JSON.parse(P.getProperty('BATCHES') || '[]'), infoMode: P.getProperty('INFO_MODE') || 'both' } };
   var form = m.fileId ? JSON.parse(DriveApp.getFileById(m.fileId).getBlob().getDataAsString()) : DEFAULT_FORM;
   if (!m.fileId) m.fileId = DriveApp.createFile('form-main.json', JSON.stringify(form), 'application/json').getId();
-  m.name = String(form.title || 'Main form').slice(0, 60); m.title = String(form.title || ''); m.desc = String(form.description || '').slice(0, 200); m.listed = form.settings.listed !== false;
+  m.name = String(form.title || 'Main form').slice(0, 60); m.title = String(form.title || ''); m.desc = String(form.description || '').slice(0, 200); m.listed = form.settings.listed !== false; m.sched = schedOf_(form);
   var old = JSON.parse(P.getProperty('USERS') || '{}');
   Object.keys(old).forEach(function (n) { P.setProperty('U_' + n, JSON.stringify(old[n])); });
   P.setProperty('F_main', JSON.stringify(m)); P.setProperty('FORM_IDS', '["main"]'); P.deleteProperty('USERS');
@@ -41,7 +41,8 @@ function meta_(id) {
 function saveMeta_(id, m) { P.setProperty('F_' + id, JSON.stringify(m)); }
 function cfg_(m) {
   var c = m.cfg || {};
-  return { sheet: c.sheet || '', tab: c.tab || 'Responses', folder: c.folder || '', notify: c.notify || '', batch: c.batch || '', batches: c.batches || [], infoMode: c.infoMode || 'both', tabPerBatch: !!c.tabPerBatch };
+  return { sheet: c.sheet || '', tab: c.tab || 'Responses', folder: c.folder || '', notify: c.notify || '', batch: c.batch || '', batches: c.batches || [], infoMode: ['excel', 'text', 'both', 'none'].indexOf(c.infoMode) >= 0 ? c.infoMode : 'both', tabPerBatch: !!c.tabPerBatch,
+    drive: ['off', 'flat', 'folder'].indexOf(c.drive) >= 0 ? c.drive : 'folder', folderBy: [].concat(c.folderBy || []).slice(0, 3) };
 }
 /* Sheet tab for a response: the Training Batch name when "tab per batch" is on, otherwise the chosen tab */
 function tabName_(c, batch) {
@@ -59,7 +60,7 @@ function saveForm_(id, form) {
   var m = meta_(id), text = JSON.stringify(form);
   if (m.fileId) DriveApp.getFileById(m.fileId).setContent(text);
   else m.fileId = DriveApp.createFile('form-' + id + '.json', text, 'application/json').getId();
-  m.title = String(form.title || ''); m.desc = String(form.description || '').slice(0, 200); m.listed = form.settings.listed !== false;
+  m.title = String(form.title || ''); m.desc = String(form.description || '').slice(0, 200); m.listed = form.settings.listed !== false; m.sched = schedOf_(form);
   m.version = String(Date.now()); saveMeta_(id, m);
   return m.version;
 }
@@ -71,8 +72,8 @@ function slug_(name, list) {
 function blankForm_(name) {
   return { title: name, description: '', settings: { themeColor: '#673ab7', progressBar: true, accepting: true, shuffle: false, listed: true, anotherLink: true, confirmation: 'Your response has been recorded.', closedMessage: 'This form is no longer accepting responses.' },
     sections: [{ id: 's_start', title: '', description: '', after: 'next', items: [
-      { id: 'q1', type: 'short', title: 'Operator Id.', required: true, role: 'operatorId' },
-      { id: 'q2', type: 'short', title: 'Full Name', required: true, role: 'name' }] }] };
+      { id: 'q1', type: 'short', title: 'Full Name', required: true, role: 'name' },
+      { id: 'q2', type: 'short', title: 'Phone Number', required: false }] }] };
 }
 
 function doGet(e) {
@@ -85,7 +86,7 @@ function doGet(e) {
     }
     var list = [];
     ids_().forEach(function (i) { var m = meta_(i); if (m.listed !== false) list.push({ id: i, title: m.title || m.name, description: m.desc || '' }); });
-    return out_({ ok: true, forms: list });
+    return out_({ ok: true, forms: list, total: ids_().length });
   } catch (err) { console.error(err.message); return out_({ ok: false, error: 'Could not load form' }); }
 }
 
@@ -93,7 +94,7 @@ function when_(s) { return s ? new Date(s + ':00+06:00').getTime() : 0; }
 function closedReason_(form, m) {
   var s = form.settings, now = Date.now(), c = cfg_(m);
   if (!s.accepting) return s.closedMessage;
-  if (s.openFrom && now < when_(s.openFrom)) return 'This form is not open yet.';
+  if (s.openFrom && now < when_(s.openFrom)) return 'This form opens on ' + s.openFrom.replace('T', ' ') + ' (Bangladesh time).';
   if (s.closeAt && now >= when_(s.closeAt)) return s.closedMessage;
   if (s.maxResponses > 0 && c.sheet) {
     var sh = SpreadsheetApp.openById(c.sheet).getSheetByName(tabName_(c, c.batch));
@@ -106,9 +107,9 @@ function closedReason_(form, m) {
 var ALLOW = {
   loadForm: ['owner', 'manager', 'editor', 'viewer'], saveForm: ['owner', 'manager', 'editor'], detail: ['owner', 'manager', 'viewer'], responses: ['owner', 'manager', 'viewer'],
   saveConfig: ['owner', 'manager'], createForm: ['owner'], renameForm: ['owner'], deleteForm: ['owner'], saveUser: ['owner'], deleteUser: ['owner'],
-  changePassword: ['manager', 'editor', 'viewer'], logout: ['owner', 'manager', 'editor', 'viewer']
+  setSchedule: ['owner'], changePassword: ['manager', 'editor', 'viewer'], logout: ['owner', 'manager', 'editor', 'viewer']
 };
-var FORM_ACTIONS = { loadForm: 1, saveForm: 1, detail: 1, responses: 1, saveConfig: 1, renameForm: 1, deleteForm: 1 };
+var FORM_ACTIONS = { setSchedule: 1, loadForm: 1, saveForm: 1, detail: 1, responses: 1, saveConfig: 1, renameForm: 1, deleteForm: 1 };
 
 function canAccess_(user, id) { return user.role === 'owner' || user.forms === 'all' || (user.forms instanceof Array && user.forms.indexOf(id) >= 0); }
 
@@ -145,8 +146,16 @@ function tries_(name) {
   if (n >= 8) throw new Error('Too many wrong attempts. Try again in 10 minutes.');
   return function () { cache.put(key, String(n + 1), 600); };
 }
+function schedOf_(form) { var s = form.settings; return { accepting: s.accepting !== false, openFrom: s.openFrom || '', closeAt: s.closeAt || '', maxResponses: Number(s.maxResponses) || 0, closedMessage: s.closedMessage || '' }; }
 function formsFor_(user) {
-  return ids_().filter(function (i) { return canAccess_(user, i); }).map(function (i) { return { id: i, name: meta_(i).name }; });
+  return ids_().filter(function (i) { return canAccess_(user, i); }).map(function (i) {
+    var m = meta_(i), o = { id: i, name: m.name };
+    if (user.role === 'owner') {
+      if (!m.sched) { m.sched = schedOf_(loadForm_(i, m)); saveMeta_(i, m); }
+      o.sched = m.sched;
+    }
+    return o;
+  });
 }
 function login_(body) {
   var name = String(body.username || '').toLowerCase().slice(0, 40), pass = String(body.password || '').slice(0, 200);
@@ -193,24 +202,46 @@ var ACTIONS = {
     if (user.role === 'owner' || user.role === 'manager') d.config = cfg_(m);
     return { ok: true, data: d };
   },
-  saveForm: function (b) {
+  saveForm: function (b, user) {
     var f = b.form, m = meta_(b.formId);
     if (!f || !f.settings || !f.sections || !f.sections.length) throw new Error('Invalid form');
     if (b.version !== m.version) throw new Error('Someone else saved the form. Download a backup of your changes, then log in again.');
-    if (!Core.questions(f).some(function (q) { return q.role === 'operatorId' && q.type === 'short' && q.required; })) throw new Error('One required short-answer question must be set as "Folder name (Operator ID)".');
+    var c0 = cfg_(m), qs0 = Core.questions(f);
+    var hasId = qs0.some(function (q) { return q.role === 'operatorId' && q.type === 'short' && q.required; });
+    if (((c0.drive === 'folder' && !c0.folderBy.length) || f.settings.onePerId) && !hasId) throw new Error('Mark one required short-answer question as "Folder name / unique ID" (Special use), or choose the folder-name answers in Batch and storage.');
+    if (c0.drive === 'off' && qs0.some(function (q) { return q.type === 'file'; })) throw new Error('This form has file-upload questions, but Drive storage is off. Turn Drive storage on in Batch and storage first.');
     if (JSON.stringify(f).length > 4000000) throw new Error('Pictures are too large in total. Remove some.');
     checkImages_(f);
+    if (user.role !== 'owner' && f.settings) { // open/close times, limit and closed message are owner-only
+      var old = loadForm_(b.formId, m).settings;
+      ['accepting', 'openFrom', 'closeAt', 'maxResponses', 'closedMessage'].forEach(function (k) { if (old[k] === undefined) delete f.settings[k]; else f.settings[k] = old[k]; });
+    }
     return { ok: true, version: saveForm_(b.formId, f) };
   },
+  setSchedule: function (b) {
+    var re = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, open = String(b.openFrom || ''), close = String(b.closeAt || ''), max = Number(b.maxResponses) || 0;
+    if ((open && !re.test(open)) || (close && !re.test(close))) throw new Error('Choose valid dates and times.');
+    if (open && close && when_(close) <= when_(open)) throw new Error('The closing time must be after the opening time.');
+    if (max < 0 || max > 100000 || max % 1) throw new Error('Response limit must be a whole number (0 = no limit).');
+    var form = loadForm_(b.formId), s = form.settings;
+    s.accepting = !!b.accepting; s.openFrom = open; s.closeAt = close; s.maxResponses = max;
+    if (b.closedMessage !== undefined) s.closedMessage = String(b.closedMessage).slice(0, 300) || 'This form is no longer accepting responses.';
+    var version = saveForm_(b.formId, form);
+    return { ok: true, version: version, sched: schedOf_(form), settings: { accepting: s.accepting, openFrom: s.openFrom, closeAt: s.closeAt, maxResponses: s.maxResponses, closedMessage: s.closedMessage } };
+  },
   saveConfig: function (b) {
-    var c = b.config || {}, sheet = idFrom_(c.sheet), folder = idFrom_(c.folder);
-    if (!sheet || !folder) throw new Error('Add a valid Google Sheet link and Drive folder link.');
-    SpreadsheetApp.openById(sheet); DriveApp.getFolderById(folder);
+    var c = b.config || {}, sheet = idFrom_(c.sheet), folder = idFrom_(c.folder), drive = ['off', 'flat', 'folder'].indexOf(c.drive) >= 0 ? c.drive : 'folder';
+    if (!sheet || (drive !== 'off' && !folder)) throw new Error(drive === 'off' ? 'Add a valid Google Sheet link.' : 'Add a valid Google Sheet link and Drive folder link.');
+    SpreadsheetApp.openById(sheet); if (drive !== 'off') DriveApp.getFolderById(folder);
+    var qs = Core.questions(loadForm_(b.formId));
+    if (drive === 'off' && qs.some(function (q) { return q.type === 'file'; })) throw new Error('This form has file-upload questions, so Drive storage cannot be turned off. Remove them first.');
+    var by = [].concat(c.folderBy || []).map(String).filter(function (x) { return x === '_time' || qs.some(function (q) { return q.id === x && q.type !== 'file'; }); }).slice(0, 3);
+    if (drive === 'folder' && !by.length && !qs.some(function (q) { return q.role === 'operatorId' && q.type === 'short' && q.required; })) throw new Error('Choose which answer names each folder.');
     var batches = [].concat(c.batches || []).map(safeName_).filter(String).slice(0, 100), batch = safeName_(c.batch || '');
     if (batch && batches.indexOf(batch) < 0) throw new Error('Choose a batch from the list.');
     if (c.notify && !/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(c.notify)) throw new Error('Enter one valid alert email.');
     var m = meta_(b.formId);
-    m.cfg = { sheet: sheet, folder: folder, tab: String(c.tab || 'Responses'), notify: String(c.notify || ''), batch: batch, batches: batches, infoMode: ['excel', 'text', 'both'].indexOf(c.infoMode) >= 0 ? c.infoMode : 'both', tabPerBatch: !!c.tabPerBatch };
+    m.cfg = { sheet: sheet, folder: drive === 'off' ? '' : folder, tab: String(c.tab || 'Responses'), notify: String(c.notify || ''), batch: batch, batches: batches, infoMode: ['excel', 'text', 'both', 'none'].indexOf(c.infoMode) >= 0 ? c.infoMode : 'both', tabPerBatch: !!c.tabPerBatch, drive: drive, folderBy: by };
     saveMeta_(b.formId, m);
     return { ok: true, config: cfg_(m) };
   },
@@ -221,7 +252,7 @@ var ACTIONS = {
     var count = Math.min(500, sh.getLastRow() - 1), first = sh.getLastRow() - count + 1, values = sh.getRange(first, 1, count, width).getDisplayValues();
     var qs = Core.questions(loadForm_(b.formId, m));
     function col(role) { var q = qs.filter(function (x) { return x.role === role; })[0]; return q ? ids.indexOf(q.id) : -1; }
-    var at = { time: ids.indexOf('_time'), batch: ids.indexOf('_batch'), id: col('operatorId'), name: col('name'), folder: ids.indexOf('_folder') };
+    var at = { time: ids.indexOf('_time'), batch: ids.indexOf('_batch'), id: col('operatorId') >= 0 ? col('operatorId') : (qs[0] ? ids.indexOf(qs[0].id) : -1), name: col('name'), folder: ids.indexOf('_folder') };
     return { ok: true, rows: values.map(function (r, n) { var o = { row: first + n }; for (var k in at) o[k] = at[k] < 0 ? '' : r[at[k]]; return o; }).reverse(), batches: info.batches, tabPerBatch: info.tabPerBatch, batch: info.batch };
   },
   detail: function (b) {
@@ -237,8 +268,8 @@ var ACTIONS = {
     if (list.length >= MAX_FORMS) throw new Error('Maximum ' + MAX_FORMS + ' forms.');
     var src;
     if (b.copyFrom) { src = loadForm_(String(b.copyFrom)); src.title = name; } else src = blankForm_(name);
-    var id = slug_(name, list);
-    saveMeta_(id, { name: name, fileId: '', version: '0', cfg: { sheet: '', tab: safeName_(name).slice(0, 50) || 'Responses', folder: '', notify: '', batch: '', batches: [], infoMode: 'both' } });
+    var id = slug_(name, list), from = b.copyFrom ? cfg_(meta_(String(b.copyFrom))) : null;
+    saveMeta_(id, { name: name, fileId: '', version: '0', cfg: { sheet: '', tab: safeName_(name).slice(0, 50) || 'Responses', folder: '', notify: '', batch: '', batches: [], infoMode: 'both', drive: from ? from.drive : 'off', folderBy: from ? from.folderBy : [] } });
     list.push(id); P.setProperty('FORM_IDS', JSON.stringify(list));
     saveForm_(id, src);
     return { ok: true, id: id, forms: formsFor_({ role: 'owner' }) };
@@ -297,6 +328,7 @@ function alreadySent_(sheetId, tab, qid, value) {
 
 /* Question | Answer file in the operator folder */
 function saveInfo_(folder, base, cols, mode) {
+  if (mode === 'none') return;
   if (mode !== 'excel') folder.createFile(base + '.txt', cols.map(function (c) { return 'Q: ' + c.title + '\nA: ' + c.value; }).join('\n\n'), 'text/plain');
   if (mode === 'text') return;
   var temp = SpreadsheetApp.create(base), sh = temp.getSheets()[0];
@@ -318,7 +350,7 @@ function submit_(body) {
   if (body.website) return { ok: true }; // spam trap
   var fid = String(body.formId || ids_()[0]), m = meta_(fid), c = cfg_(m), tab = tabName_(c, c.batch);
   var form = loadForm_(fid, m), answers = body.answers || {};
-  if (!c.sheet || !c.folder) throw new Error('The form is not connected to a Sheet and folder yet.');
+  if (!c.sheet || (c.drive !== 'off' && !c.folder)) throw new Error('The form is not connected to a Sheet' + (c.drive !== 'off' ? ' and folder' : '') + ' yet.');
   // Validate on the server along the same section path
   var active = {}, total = 0, files = [];
   Core.path(form, answers).forEach(function (i) {
@@ -341,14 +373,20 @@ function submit_(body) {
 
     var all = Core.questions(form);
     var idQ = all.filter(function (q) { return q.role === 'operatorId'; })[0];
-    var opId = safeName_((idQ && active[idQ.id]) || '');
-    if (!opId) throw new Error('Operator Id is missing');
-    if (form.settings.onePerId && alreadySent_(c.sheet, tab, idQ.id, opId)) throw new Error('A response for this Operator Id already exists. Contact your supervisor.');
-
-    var parent = DriveApp.getFolderById(c.folder);
-    if (c.batch) parent = child_(parent, c.batch);
-    var folder = child_(parent, opId);
     var stamp = Utilities.formatDate(new Date(), 'Asia/Dhaka', 'yyyy-MM-dd HH-mm-ss');
+    // What names the folder (or prefixes file names): chosen answers, else the "Folder name / unique ID" question
+    var by = c.folderBy.length ? c.folderBy : (idQ ? [idQ.id] : []);
+    var label = safeName_(by.map(function (id) { var q = all.filter(function (x) { return x.id === id; })[0]; return id === '_time' ? stamp : (q && !Core.empty(active[id]) ? Core.toText(q, active[id]) : ''); }).filter(String).join(' - '));
+    if (!label) { if (c.drive === 'folder' || idQ) throw new Error((idQ && !c.folderBy.length ? 'Operator Id' : 'The folder name answer') + ' is missing'); label = stamp; }
+    var opId = label;
+    if (form.settings.onePerId && idQ && alreadySent_(c.sheet, tab, idQ.id, safeName_(Core.toText(idQ, active[idQ.id])))) throw new Error('A response for this Operator Id already exists. Contact your supervisor.');
+
+    var folder = null;
+    if (c.drive !== 'off') {
+      var parent = DriveApp.getFolderById(c.folder);
+      if (c.batch) parent = child_(parent, c.batch);
+      folder = c.drive === 'folder' ? child_(parent, label) : parent; // 'flat': files go straight into the parent folder
+    } else if (files.length) throw new Error('This form has file uploads but Drive storage is off.');
 
     files.forEach(function (q) {
       active[q.id] = active[q.id].map(function (f, n) {
@@ -361,13 +399,13 @@ function submit_(body) {
 
     var cols = [{ id: '_time', title: 'Timestamp', value: stamp }, { id: '_batch', title: 'Training Batch', value: c.batch }]
       .concat(all.map(function (q) { return { id: q.id, title: q.title, value: Core.toText(q, active[q.id]) }; }))
-      .concat([{ id: '_folder', title: 'Drive Folder', value: folder.getUrl() }]);
+      .concat(c.drive === 'folder' ? [{ id: '_folder', title: 'Drive Folder', value: folder.getUrl() }] : []);
 
-    saveInfo_(folder, opId + ' - Answers (' + stamp + ')', cols, c.infoMode);
+    if (folder) saveInfo_(folder, opId + ' - Answers (' + stamp + ')', cols, c.infoMode);
     writeRow_(SpreadsheetApp.openById(c.sheet), tab, cols); // last, so a failed save leaves no row
     cache.put(key, '1', 21600);
 
-    if (c.notify) try { MailApp.sendEmail(c.notify, 'New response (' + m.name + '): ' + opId, 'Form: ' + m.name + '\nOperator Id: ' + opId + '\nBatch: ' + (c.batch || '-') + '\nFolder: ' + folder.getUrl()); } catch (e) { console.error(e.message); }
+    if (c.notify) try { MailApp.sendEmail(c.notify, 'New response (' + m.name + '): ' + opId, 'Form: ' + m.name + '\nResponse: ' + opId + '\nBatch: ' + (c.batch || '-') + (folder ? '\nFolder: ' + folder.getUrl() : '')); } catch (e) { console.error(e.message); }
     return { ok: true };
   });
 }
