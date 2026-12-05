@@ -48,6 +48,9 @@ Login roles control the website only. Drive and Sheet access is shared separatel
 
 Staff area top bar: choose or add the **Training Batch** (main folder). Click a response row to see every answer, then Print if needed.
 
+## Sheet tabs per batch
+In **Batch and storage** tick "Create a separate Sheet tab for each Training Batch". Each batch then writes to a tab with the batch name (created on its first response). With no batch selected, the tab name you typed is used. The Responses list gets a Batch tab dropdown.
+
 ## Folders
 Parent folder / Training Batch / Operator Id / uploads + Answers (.xlsx and/or .txt)
 Change the current batch before a new batch starts submitting.

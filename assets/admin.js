@@ -1,6 +1,6 @@
 /* Staff area: login, form switcher, editor, responses, batches, forms and users. call(body) talks to the backend. */
 function startAdmin(app,call){
-  var token='', me=null, data=null, cur='', fd=null, tab='';
+  var token='', me=null, data=null, cur='', fd=null, tab='', viewBatch;
   var CAN={owner:['editor','responses','storage','forms','users','account'],manager:['editor','responses','storage','account'],editor:['editor','account'],viewer:['responses','account']};
   var NAMES={editor:'Edit form',responses:'Responses',storage:'Batch and storage',forms:'Forms',users:'Users',account:'Account'};
   function can(t){ return CAN[me.role].indexOf(t)>=0; }
@@ -18,7 +18,7 @@ function startAdmin(app,call){
   /* Load one form's data (form, settings, config). Access is checked again on the server. */
   function openForm(id,t){
     if(!id){ cur=''; fd=null; return show(me.role==='owner'?'forms':'account'); }
-    cur=id;
+    cur=id; viewBatch=undefined;
     return send({action:'loadForm'}).then(function(j){ fd=j.data; show(t&&can(t)?t:CAN[me.role][0]); });
   }
   function show(t){
@@ -32,13 +32,14 @@ function startAdmin(app,call){
   /* Training Batch quick switch: this is the main Drive folder for new responses of the current form */
   function batchSwitch(){
     var c=fd.config, note=h('span',{class:'desc',role:'status'});
+    if(!c.sheet||!c.folder) return h('div',{class:'desc'},'Set the Google Sheet and Drive folder in "Batch and storage" and press Save settings first. Then you can pick the Training Batch here.');
     var sel=h('select',{class:'sel','aria-label':'Current Training Batch',onchange:function(){ apply(this.value); }},h('option',{value:''},c.batches.length?'No batch':'No batch yet'),c.batches.map(function(b){return h('option',{value:b,selected:c.batch===b},b);}));
     function apply(batch){ var cfg=Object.assign({},c,{batch:batch}); send({action:'saveConfig',config:cfg}).then(function(j){fd.config=j.config;note.textContent='Saved ✓';},function(e){note.textContent=e.message;}); }
     return h('div',{class:'row wrap'},h('b',{},'Training Batch (main folder):'),sel,h('button',{type:'button',class:'mini',onclick:function(){ var v=(prompt('New Training Batch name')||'').trim(); if(!v)return; var cfg=Object.assign({},c,{batches:c.batches.concat(v),batch:v}); send({action:'saveConfig',config:cfg}).then(function(j){fd.config=j.config;show(tab);},function(e){alert(e.message);}); }},'+ New batch'),note);
   }
-  function detail(root,row){
+  function detail(root,row){ var vb=viewBatch;
     root.textContent=''; var box=h('div',{class:'card'},'Loading…'); root.append(h('div',{class:'row'},h('button',{type:'button',class:'mini',onclick:function(){show('responses');}},'← Back'),h('button',{type:'button',class:'mini',onclick:function(){window.print();}},'Print')),box);
-    send({action:'detail',row:row}).then(function(j){ box.textContent=''; box.append(h('table',{class:'qa'},j.pairs.map(function(x){ var lines=String(x[1]).split('\n').map(function(t){return /^https:\/\/\S+$/.test(t)?h('div',{},h('a',{href:t,target:'_blank',rel:'noopener'},'Open file / folder')):h('div',{},t);}); return h('tr',{},h('td',{},x[0]),h('td',{},lines)); }))); },function(e){box.textContent=e.message;});
+    send({action:'detail',row:row,batch:vb}).then(function(j){ box.textContent=''; box.append(h('table',{class:'qa'},j.pairs.map(function(x){ var lines=String(x[1]).split('\n').map(function(t){return /^https:\/\/\S+$/.test(t)?h('div',{},h('a',{href:t,target:'_blank',rel:'noopener'},'Open file / folder')):h('div',{},t);}); return h('tr',{},h('td',{},x[0]),h('td',{},lines)); }))); },function(e){box.textContent=e.message;});
   }
   function editor(root){
     var tools=h('div',{class:'card'},h('div',{class:'row wrap'},
@@ -49,26 +50,28 @@ function startAdmin(app,call){
     renderBuilder(box,fd.form,function(form){ return send({action:'saveForm',form:form,version:fd.version}).then(function(j){fd.version=j.version;}); });
   }
   function responses(root){
-    var list=h('div',{class:'card'},'Loading…'), search=text('Search ID, name or batch'), rows=[];
+    var list=h('div',{class:'card'},'Loading…'), search=text('Search ID, name or batch'), rows=[], bsel=h('div',{});
     function draw(){
       var q=search.value.toLowerCase(), found=rows.filter(function(r){return (r.id+' '+r.name+' '+r.batch).toLowerCase().indexOf(q)>=0;});
       list.textContent=''; list.append(h('b',{},found.length+' response(s)'),h('div',{class:'scroll'},h('table',{},h('tr',{},['Time','Batch','Operator Id','Name','Folder'].map(function(c){return h('th',{},c);})),
         found.map(function(r){return h('tr',{class:'clickrow',onclick:function(){detail(root,r.row);}},h('td',{},r.time),h('td',{},r.batch),h('td',{},r.id),h('td',{},r.name),h('td',{},/^https:\/\//.test(r.folder)?h('a',{href:r.folder,target:'_blank',rel:'noopener',onclick:function(e){e.stopPropagation();}},'Open'):'-'));}))));
     }
-    search.oninput=draw; root.append(h('div',{class:'card'},search,h('div',{class:'desc'},'Click a row to see all answers. Shows the latest 500. Folder links open only for Google accounts you shared the Drive folder with.')),list);
-    send({action:'responses'}).then(function(j){rows=j.rows;draw();},function(e){list.textContent=e.message;});
+    function drawBatches(j){ bsel.textContent=''; if(!j.tabPerBatch) return; bsel.append(h('div',{class:'row wrap'},h('b',{},'Batch tab:'),h('select',{class:'sel','aria-label':'Batch tab',onchange:function(){viewBatch=this.value;load();}},[''].concat(j.batches).map(function(b){return h('option',{value:b,selected:b===j.batch},b||'No batch (main tab)');})))); }
+    function load(){ list.textContent='Loading…'; send({action:'responses',batch:viewBatch}).then(function(j){rows=j.rows;viewBatch=j.batch;drawBatches(j);draw();},function(e){list.textContent=e.message;}); }
+    search.oninput=draw; root.append(h('div',{class:'card'},bsel,search,h('div',{class:'desc'},'Click a row to see all answers. Shows the latest 500. Folder links open only for Google accounts you shared the Drive folder with.')),list);
+    load();
   }
   function storage(root){
     var c=fd.config;
     var batches=c.batches.slice(), name=text('New Training Batch name, e.g. Training Batch 12'), pick=h('div',{}), mode;
-    var sheet=text('Google Sheet link','text',c.sheet), tabName=text('Sheet tab name','text',c.tab), folder=text('Parent Drive folder link','text',c.folder), mail=text('Email alert to (optional)','email',c.notify);
+    var sheet=text('Google Sheet link','text',c.sheet), tabName=text('Sheet tab name','text',c.tab), folder=text('Parent Drive folder link','text',c.folder), mail=text('Email alert to (optional)','email',c.notify), perTab=h('input',{type:'checkbox',checked:!!c.tabPerBatch});
     function drawPick(){ pick.textContent=''; [''].concat(batches).forEach(function(b){ pick.append(h('div',{class:'row'},h('label',{class:'opt grow'},h('input',{type:'radio',name:'batch',checked:c.batch===b,onchange:function(){c.batch=b;}}),b||'No batch (Operator Id folder directly in parent)'),b?h('button',{type:'button',class:'mini','aria-label':'Remove '+b,onclick:function(){batches.splice(batches.indexOf(b),1); if(c.batch===b)c.batch=''; drawPick();}},'✕'):null)); }); }
     drawPick();
     mode=h('select',{class:'sel','aria-label':'Answer file'},[['both','Excel and text'],['excel','Excel (.xlsx)'],['text','Text (.txt)']].map(function(m){return h('option',{value:m[0],selected:c.infoMode===m[0]},m[1]);}));
     root.append(h('div',{class:'card'},h('b',{},'Current Training Batch'),h('div',{class:'desc'},'New responses go to: Parent folder / Batch / Operator Id'),pick,h('div',{class:'row'},name,h('button',{type:'button',class:'mini',onclick:function(){ var v=name.value.trim(); if(v&&batches.indexOf(v)<0){batches.push(v);c.batch=v;name.value='';drawPick();} }},'Add'))),
       h('div',{class:'card'},h('b',{},'Question and answer file in each folder'),h('div',{},mode)),
-      h('div',{class:'card'},h('b',{},'Where responses of this form are saved'),sheet,tabName,folder,mail,h('div',{class:'desc'},'The alert email has only the Operator Id, batch and folder link. Each form has its own Sheet, tab and folder settings.')),
-      action('Save settings',function(){ var cfg={sheet:sheet.value,tab:tabName.value,folder:folder.value,notify:mail.value.trim(),batches:batches,batch:c.batch,infoMode:mode.value}; return send({action:'saveConfig',config:cfg}).then(function(j){fd.config=j.config;c=j.config;return 'Saved ✓';}); }));
+      h('div',{class:'card'},h('b',{},'Where responses of this form are saved'),sheet,tabName,h('label',{class:'opt'},perTab,'Create a separate Sheet tab for each Training Batch'),h('div',{class:'desc'},'With this on, each batch gets its own tab named after it, created on its first response. The tab name above is used when no batch is selected.'),folder,mail,h('div',{class:'desc'},'The alert email has only the Operator Id, batch and folder link. Each form has its own Sheet, tab and folder settings.')),
+      action('Save settings',function(){ var cfg={sheet:sheet.value,tab:tabName.value,folder:folder.value,notify:mail.value.trim(),batches:batches,batch:c.batch,infoMode:mode.value,tabPerBatch:perTab.checked}; return send({action:'saveConfig',config:cfg}).then(function(j){fd.config=j.config;c=j.config;return 'Saved ✓';}); }));
   }
   /* Owner only: public links, names, new and deleted forms */
   function formsTab(root){
