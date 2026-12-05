@@ -436,10 +436,16 @@ var DEFAULT_FORM = {
    "after": "next",
    "items": [
     {
+     "id": "q44",
+     "type": "inline",
+     "title": "Operator Name (signature)",
+     "required": true
+    },
+    {
      "id": "q42",
      "type": "file",
-     "title": "Upload A Photo Of Your Signature With Date",
-     "required": true,
+     "title": "Upload A Photo Of Your Signature With Date (optional)",
+     "required": false,
      "fileTypes": [
       "image"
      ],

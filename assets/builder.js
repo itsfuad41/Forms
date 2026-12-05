@@ -45,6 +45,7 @@ function renderBuilder(root,form,save,extra){
       d.append(toggle(q,'shuffle','Shuffle option order'));
       if(q.type==='checkbox') d.append(h('div',{class:'row'},'Min',input(q,'minSelect','Min selections','txt num','number'),'Max',input(q,'maxSelect','Max selections','txt num','number')));
     }
+    if(q.type==='inline') d.append(h('div',{class:'desc'},'Shown inside the section text, in place of the first "____" (or {{sign}}) in that section\'s description. If the text has no blank, it appears as a normal box.'));
     if(q.type==='short'||q.type==='paragraph'){
       q.validation=q.validation||{};
       d.append(h('div',{class:'row'},'Response validation',select(q.validation.kind||'',[['','None'],['number','Is number'],['integer','Whole number'],['numberBetween','Number between'],['email','Email'],['url','URL'],['contains','Text contains'],['minLength','Minimum characters'],['maxLength','Maximum characters'],['regex','Regular expression (matches)']],function(v){q.validation.kind=v;draw();},'Validation')),

@@ -21,8 +21,8 @@ function renderForm(root,form,onSubmit){
     var v=answers[q.id], set=function(x){answers[q.id]=x;err.textContent='';};
     function choice(type,name,label,checked,fn){ return h('label',{class:'opt'},h('input',{type:type,name:name,checked:checked,onchange:function(){fn(this.checked);}}),h('span',{},label)); }
     var opts=order(q.id,q.options||[],q.shuffle);
-    if(q.type==='short'||q.type==='date'||q.type==='time'){
-      box.append(h('input',{class:'txt',type:q.type==='short'?'text':q.type,value:v||'',placeholder:q.type==='short'?'Your answer':null,'aria-label':q.title,oninput:function(){set(this.value);}}));
+    if(q.type==='short'||q.type==='inline'||q.type==='date'||q.type==='time'){
+      box.append(h('input',{class:'txt',type:q.type==='short'||q.type==='inline'?'text':q.type,value:v||'',placeholder:q.type==='short'||q.type==='inline'?'Your answer':null,'aria-label':q.title,oninput:function(){set(this.value);}}));
     } else if(q.type==='paragraph'){
       var ta=h('textarea',{class:'txt',rows:3,placeholder:'Your answer','aria-label':q.title,oninput:function(){set(this.value);}}); ta.value=v||''; box.append(ta);
     } else if(q.type==='dropdown'){
@@ -65,10 +65,20 @@ function renderForm(root,form,onSubmit){
     var i=history[history.length-1], sec=form.sections[i], boxes=[];
     if(Core.safeImg(form.settings.headerImage)) root.append(pic(form.settings.headerImage,'','banner'));
     if(i===0) root.append(h('div',{class:'card head'},h('h1',{},form.title),h('p',{},form.description),h('p',{class:'req'},'* Indicates required question')));
-    if(sec.title||sec.description||sec.image) root.append(h('div',{class:'card sec'},sec.title?h('div',{class:'bar'},sec.title):null,pic(sec.image,sec.title),sec.description?h('p',{},sec.description):null));
+    /* A "name box inside section text" replaces the first ____ (or {{sign}}) in the description */
+    var inl=sec.items.filter(function(q){return q.type==='inline';})[0], placed=false;
+    function secText(){
+      var m=inl&&sec.description?/_{3,}|\{\{sign\}\}/.exec(sec.description):null;
+      if(!m) return sec.description?h('p',{},sec.description):null;
+      placed=true;
+      var e2=h('div',{class:'err',role:'alert'}), inp=h('input',{class:'inline-sign',type:'text',value:answers[inl.id]||'',placeholder:'Type your full name','aria-label':inl.title,oninput:function(){answers[inl.id]=this.value;e2.textContent='';}});
+      boxes.push({_check:function(){e2.textContent=Core.check(inl,answers[inl.id]);return !e2.textContent;},scrollIntoView:function(o){inp.scrollIntoView(o);},addEventListener:function(){}});
+      return h('div',{},h('p',{},sec.description.slice(0,m.index),inp,sec.description.slice(m.index+m[0].length)),e2);
+    }
+    if(sec.title||sec.description||sec.image) root.append(h('div',{class:'card sec'},sec.title?h('div',{class:'bar'},sec.title):null,pic(sec.image,sec.title),secText()));
     var items=sec.items;
     if(form.settings.shuffle) items=order('sec'+sec.id,items,true);
-    items.forEach(function(q){ var el=Core.STATIC[q.type]?media(q):field(q); if(el._check) boxes.push(el); root.append(el); });
+    items.forEach(function(q){ if(placed&&q===inl) return; var el=Core.STATIC[q.type]?media(q):field(q); if(el._check) boxes.push(el); root.append(el); });
     var last=Core.nextSection(form,i,answers)<0, status=h('div',{class:'err'});
     if(form.settings.progressBar){ var total=Math.max(Core.path(form,answers).length,history.length), n=history.length;
       root.insertBefore(h('div',{class:'stepper'},h('div',{class:'stepname'},'Step '+n+' of '+total+(sec.title?' · '+sec.title:'')),h('div',{class:'track'},h('i',{style:'width:'+Math.round(n/total*100)+'%'}))),root.firstChild); }

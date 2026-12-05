@@ -1,6 +1,6 @@
 /* Shared rules. Used by the website AND by Apps Script (Core.gs is a copy). */
 var Core = (function () {
-  var TYPES = {short:'Short answer',paragraph:'Paragraph',radio:'Multiple choice',checkbox:'Checkboxes',dropdown:'Dropdown',file:'File upload',scale:'Linear scale',rating:'Rating',grid:'Multiple choice grid',checkgrid:'Checkbox grid',date:'Date',time:'Time'};
+  var TYPES = {short:'Short answer',inline:'Name box inside section text',paragraph:'Paragraph',radio:'Multiple choice',checkbox:'Checkboxes',dropdown:'Dropdown',file:'File upload',scale:'Linear scale',rating:'Rating',grid:'Multiple choice grid',checkgrid:'Checkbox grid',date:'Date',time:'Time'};
   var STATIC = {title:1,image:1,video:1};
   var EXT = {pdf:['pdf'],image:['jpg','jpeg','png','gif','webp','heic'],document:['doc','docx','odt','txt','rtf'],spreadsheet:['xls','xlsx','csv','ods'],presentation:['ppt','pptx','odp'],drawing:['svg'],video:['mp4','mov','avi','mkv','webm'],audio:['mp3','wav','m4a','ogg']};
   var MAX_TOTAL_MB = 30;
@@ -34,7 +34,7 @@ var Core = (function () {
   function check(q,v){
     if(STATIC[q.type]) return '';
     if(empty(v)) return q.required?'This is a required question':'';
-    if(q.type==='short'||q.type==='paragraph') return textError(q,String(v).trim());
+    if(q.type==='short'||q.type==='inline'||q.type==='paragraph') return textError(q,String(v).trim());
     var labels=(q.options||[]).map(function(o){return o.label;});
     if(q.type==='radio'||q.type==='dropdown'||q.type==='checkbox'){
       var list=[].concat(v);
