@@ -432,7 +432,8 @@ function submit_(body) {
     files.forEach(function (q) {
       active[q.id] = active[q.id].map(function (f, n) {
         var ext = String(f.name).split('.').pop().toLowerCase();
-        var name = safeName_(opId + ' - ' + q.title) + (n ? ' ' + (n + 1) : '') + ' (' + stamp + ').' + ext;
+        var custom = String(q.fileName || '').trim(); // custom file name: "<id> - <file name>", clean when each response has its own folder
+        var name = safeName_(opId + ' - ' + (custom || q.title)) + (n ? ' ' + (n + 1) : '') + (custom && c.drive === 'folder' ? '' : ' (' + stamp + ')') + '.' + ext;
         var file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(f.data), f.type || 'application/octet-stream', name));
         return { name: name, url: file.getUrl() };
       });

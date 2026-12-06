@@ -56,7 +56,7 @@ function renderBuilder(root,form,save,extra,opts){
     if(q.type==='scale') d.append(h('div',{class:'row'},select(q.min,[[0,'0'],[1,'1']],function(v){q.min=Number(v);},'From'),'to',select(q.max,[2,3,4,5,6,7,8,9,10].map(function(n){return [n,n];}),function(v){q.max=Number(v);},'To')),h('div',{class:'row'},input(q,'lowLabel','Low label'),input(q,'highLabel','High label')));
     if(q.type==='rating') d.append(h('div',{class:'row'},'Levels',select(q.max,[3,4,5,6,7,8,9,10].map(function(n){return [n,n];}),function(v){q.max=Number(v);},'Levels'),select(q.icon,[['star','Star'],['heart','Heart'],['thumb','Thumb up']],function(v){q.icon=v;},'Icon')));
     if(q.type==='file') d.append(h('div',{class:'row wrap'},Object.keys(Core.EXT).map(function(t){return h('label',{class:'opt'},h('input',{type:'checkbox',checked:q.fileTypes.indexOf(t)>=0,onchange:function(){q.fileTypes=q.fileTypes.filter(function(x){return x!==t;});if(this.checked)q.fileTypes.push(t);dirty();}}),t);})),
-      h('div',{class:'row'},'Max files',select(q.maxFiles,[[1,1],[5,5],[10,10]],function(v){q.maxFiles=Number(v);},'Max files'),'Max MB each',select(q.maxSizeMB,[[1,1],[5,5],[10,10],[20,20]],function(v){q.maxSizeMB=Number(v);},'Max size')),h('div',{class:'desc'},'No type ticked = any file type.'));
+      h('div',{class:'row'},'Max files',select(q.maxFiles,[[1,1],[5,5],[10,10]],function(v){q.maxFiles=Number(v);},'Max files'),'Max MB each',select(q.maxSizeMB,[[1,1],[5,5],[10,10],[20,20]],function(v){q.maxSizeMB=Number(v);},'Max size')),h('div',{class:'row'},input(q,'fileName','File name (e.g. CV or Signature). Empty = question title')),h('div',{class:'desc'},'Saved as "Id - File name". No type ticked = any file type.'));
     return d;
   }
   function card(sec,q,i){
