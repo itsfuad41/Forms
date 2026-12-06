@@ -67,3 +67,8 @@ Editing questions in admin.html needs no redeploy.
 - Unless "one response per Operator Id" is on, submitting an existing Operator Id adds files to the same folder (nothing is overwritten).
   Anyone can type any ID, so check submissions.
 - Files: 30 MB total per response. Apps Script daily quotas apply.
+
+## Speed and the "Your response" page
+- Excel files and alert emails are made in the background (a few seconds to a minute after submit), so responders do not wait. After updating `Code.gs`, run `setup` once more and accept the new permission (it lets the script schedule that background job), then **Deploy > Manage deployments > Edit > New version**.
+- Big photos are shrunk in the browser before upload.
+- After submitting, responders see a copy of their own answers with a Print / Save as PDF button. Turn it off per form in the editor: "Show responders their answers after they submit".

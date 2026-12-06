@@ -6,7 +6,7 @@ var MAX_FORMS = 30, MAX_USERS = 25;
 function setup() {
   if (String(P.getProperty('ADMIN_KEY') || '').length < 12) throw new Error('Add script property ADMIN_KEY (12+ characters).');
   ids_(); // moves an older single-form install into the new layout
-  UrlFetchApp.getRequest('https://docs.google.com'); MailApp.getRemainingDailyQuota();
+  UrlFetchApp.getRequest('https://docs.google.com'); MailApp.getRemainingDailyQuota(); ScriptApp.getProjectTriggers(); // asks for the permissions the background queue needs
   SpreadsheetApp.getActiveSpreadsheet(); DriveApp.getRootFolder();
   Logger.log('Setup complete');
 }
@@ -55,7 +55,16 @@ function viewBatch_(c, want) {
   if (want === '' || c.batches.indexOf(want) >= 0) return want;
   throw new Error('Unknown batch');
 }
-function loadForm_(id, m) { m = m || meta_(id); return m.fileId ? JSON.parse(DriveApp.getFileById(m.fileId).getBlob().getDataAsString()) : DEFAULT_FORM; }
+/* The form file is cached (keyed by its version) so each page load and submission skips a slow Drive read */
+function loadForm_(id, m) {
+  m = m || meta_(id);
+  if (!m.fileId) return DEFAULT_FORM;
+  var cache = CacheService.getScriptCache(), key = 'form_' + id + '_' + m.version, hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
+  var text = DriveApp.getFileById(m.fileId).getBlob().getDataAsString();
+  if (text.length < 90000) try { cache.put(key, text, 21600); } catch (e) {}
+  return JSON.parse(text);
+}
 function saveForm_(id, form) {
   var m = meta_(id), text = JSON.stringify(form);
   if (m.fileId) DriveApp.getFileById(m.fileId).setContent(text);
@@ -326,11 +335,43 @@ function alreadySent_(sheetId, tab, qid, value) {
   return i >= 0 && sh.getRange(2, i + 1, sh.getLastRow() - 1, 1).getDisplayValues().some(function (r) { return safeName_(r[0]).toLowerCase() === value.toLowerCase(); });
 }
 
-/* Question | Answer file in the operator folder */
+/* Slow extras (Excel export, alert email) run in the background so the responder does not wait */
+function enqueue_(job) {
+  var s = JSON.stringify(job), key = 'JOB_' + Date.now() + '_' + Utilities.getUuid().slice(0, 8);
+  if (s.length > 8000) return false;
+  try {
+    P.setProperty(key, s);
+    if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'processQueue'; })) ScriptApp.newTrigger('processQueue').timeBased().after(3000).create();
+    return true;
+  } catch (e) { console.error('Queue unavailable: ' + e.message); P.deleteProperty(key); return false; }
+}
+function jobKeys_() { return Object.keys(P.getProperties()).filter(function (k) { return k.indexOf('JOB_') === 0; }).sort(); }
+function processQueue() {
+  var lock = LockService.getUserLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    var props = P.getProperties();
+    jobKeys_().slice(0, 12).forEach(function (k) {
+      var job = JSON.parse(props[k]); P.deleteProperty(k);
+      try { runJob_(job); } catch (e) { console.error('Job failed: ' + e.message); job.tries = (job.tries || 0) + 1; if (job.tries < 3) P.setProperty(k, JSON.stringify(job)); }
+    });
+  } finally { lock.releaseLock(); }
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'processQueue') ScriptApp.deleteTrigger(t); });
+  if (jobKeys_().length) ScriptApp.newTrigger('processQueue').timeBased().after(60000).create();
+}
+function runJob_(job) {
+  if (job.t === 'xlsx') excelInto_(DriveApp.getFolderById(job.folder), job.base, job.cols);
+  else if (job.t === 'mail') MailApp.sendEmail(job.to, job.subject, job.body);
+}
+
+/* Question | Answer file in the response folder: text now, Excel in the background */
 function saveInfo_(folder, base, cols, mode) {
   if (mode === 'none') return;
   if (mode !== 'excel') folder.createFile(base + '.txt', cols.map(function (c) { return 'Q: ' + c.title + '\nA: ' + c.value; }).join('\n\n'), 'text/plain');
   if (mode === 'text') return;
+  if (!enqueue_({ t: 'xlsx', folder: folder.getId(), base: base, cols: cols })) excelInto_(folder, base, cols);
+}
+function excelInto_(folder, base, cols) {
   var temp = SpreadsheetApp.create(base), sh = temp.getSheets()[0];
   var rows = [['Question', 'Answer']].concat(cols.map(function (c) { return [cell_(c.title), cell_(c.value)]; }));
   sh.getRange(1, 1, rows.length, 2).setValues(rows).setWrap(true).setVerticalAlignment('top');
@@ -405,24 +446,33 @@ function submit_(body) {
     writeRow_(SpreadsheetApp.openById(c.sheet), tab, cols); // last, so a failed save leaves no row
     cache.put(key, '1', 21600);
 
-    if (c.notify) try { MailApp.sendEmail(c.notify, 'New response (' + m.name + '): ' + opId, 'Form: ' + m.name + '\nResponse: ' + opId + '\nBatch: ' + (c.batch || '-') + (folder ? '\nFolder: ' + folder.getUrl() : '')); } catch (e) { console.error(e.message); }
+    if (c.notify) {
+      var mail = { t: 'mail', to: c.notify, subject: 'New response (' + m.name + '): ' + opId, body: 'Form: ' + m.name + '\nResponse: ' + opId + '\nBatch: ' + (c.batch || '-') + (folder ? '\nFolder: ' + folder.getUrl() : '') };
+      if (!enqueue_(mail)) try { runJob_(mail); } catch (e) { console.error(e.message); }
+    }
     return { ok: true };
   });
 }
 
-/* Columns are tracked by question id, so renaming or reordering questions keeps old data aligned */
+/* Columns are tracked by question id, so renaming or reordering questions keeps old data aligned.
+   Few Sheet calls on purpose: each call costs time, and this runs on every submission. */
 function writeRow_(ss, tab, cols) {
   var sh = ss.getSheetByName(tab) || ss.insertSheet(tab);
-  var width = sh.getLastColumn();
-  var ids = width ? sh.getRange(1, 1, 1, width).getNotes()[0] : [];
+  var width = sh.getLastColumn(), head = width ? sh.getRange(1, 1, 1, width) : null;
+  var ids = head ? head.getNotes()[0] : [], titles = head ? head.getDisplayValues()[0] : [];
   if (width && !ids.some(String)) throw new Error('Choose an empty tab. This tab already has other data.');
-  var row = ids.map(function () { return ''; });
+  var row = ids.map(function () { return ''; }), changed = false, grew = false;
   cols.forEach(function (c) {
-    var i = ids.indexOf(c.id);
-    if (i < 0) { i = ids.length; ids.push(c.id); sh.getRange(1, i + 1).setNote(c.id).setFontWeight('bold'); sh.setFrozenRows(1); }
-    sh.getRange(1, i + 1).setValue(cell_(c.title));
+    var i = ids.indexOf(c.id), t = String(c.title).slice(0, 49000);
+    if (i < 0) { i = ids.length; ids.push(c.id); titles.push(''); row.push(''); grew = true; }
+    if (titles[i] !== t) { titles[i] = t; changed = true; }
     row[i] = cell_(c.value);
   });
   for (var k = 0; k < ids.length; k++) if (row[k] === undefined) row[k] = '';
+  if (changed || grew) {
+    var all = sh.getRange(1, 1, 1, ids.length);
+    all.setValues([titles.map(cell_)]);
+    if (grew) { all.setNotes([ids]); all.setFontWeight('bold'); sh.setFrozenRows(1); }
+  }
   sh.appendRow(row);
 }

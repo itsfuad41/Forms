@@ -73,11 +73,11 @@ function renderBuilder(root,form,save,extra,opts){
   function draw(){
     var y=window.scrollY; root.textContent='';
     form.sections.forEach(function(s){s.items.forEach(function(q){ if((q.options||[]).some(function(o){return o.goto;})) q.branching=true; });});
-    var s=form.settings; if(s.listed===undefined) s.listed=true;
+    var s=form.settings; if(s.listed===undefined) s.listed=true; if(s.showSummary===undefined) s.showSummary=true;
     root.append(h('div',{class:'card head'},input(form,'title','Form title','txt big'),input(form,'description','Form description','txt','area')),
       h('details',{class:'card',open:settingsOpen,ontoggle:function(){settingsOpen=this.open;}},h('summary',{},'Settings and theme'),h('div',{class:'row'},'Theme colour',input(s,'themeColor','Theme colour','color','color')),imagePicker(s,'headerImage','Header banner'),imagePicker(s,'backgroundImage','Page background picture'),
         h('div',{class:'row'},'Background colour',input(s,'backgroundColor','Background colour','color','color')),
-        own?toggle(s,'accepting','Accepting responses'):null,toggle(s,'listed','Show on the home page list'),toggle(s,'progressBar','Show progress bar'),toggle(s,'shuffle','Shuffle question order'),toggle(s,'anotherLink','Show "Submit another response"'),own?[h('div',{class:'row wrap'},'Open from',input(s,'openFrom','Open from','txt grow','datetime-local'),'Close at',input(s,'closeAt','Close at','txt grow','datetime-local')),h('div',{class:'desc'},'Bangladesh time. Leave empty for no schedule.')]:null,
+        own?toggle(s,'accepting','Accepting responses'):null,toggle(s,'listed','Show on the home page list'),toggle(s,'showSummary','Show responders their answers after they submit'),toggle(s,'progressBar','Show progress bar'),toggle(s,'shuffle','Shuffle question order'),toggle(s,'anotherLink','Show "Submit another response"'),own?[h('div',{class:'row wrap'},'Open from',input(s,'openFrom','Open from','txt grow','datetime-local'),'Close at',input(s,'closeAt','Close at','txt grow','datetime-local')),h('div',{class:'desc'},'Bangladesh time. Leave empty for no schedule.')]:null,
         own?h('div',{class:'row wrap'},'Response limit',input(s,'maxResponses','No limit','txt num','number')):null,toggle(s,'onePerId','Only one response per Operator Id'),input(s,'confirmation','Confirmation message'),own?input(s,'closedMessage','Message when closed'):null));
     if(extra) root.append(extra);
     form.sections.forEach(function(sec,si){

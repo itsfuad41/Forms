@@ -59,6 +59,11 @@ function renderForm(root,form,onSubmit){
     if(q.type==='video'){ var m=(q.url||'').match(/(?:youtu\.be\/|[?&]v=)([\w-]{11})/); if(m) c.append(h('iframe',{class:'video',src:'https://www.youtube.com/embed/'+m[1],title:q.title||'Video',allowfullscreen:true})); }
     return c;
   }
+  /* The responder sees what he submitted (kept in his browser only) and can print or save it as PDF */
+  function summaryCard(clean){
+    var rows=[]; history.forEach(function(si){ form.sections[si].items.forEach(function(q){ if(Core.STATIC[q.type]||Core.empty(clean[q.id])) return; rows.push(h('tr',{},h('td',{},q.title),h('td',{},Core.toText(q,clean[q.id])))); }); });
+    return h('div',{class:'card printable'},h('b',{},'Your response'),h('div',{class:'desc'},'Submitted '+new Date().toLocaleString()+'. Keep a copy for your records.'),h('div',{class:'scroll'},h('table',{class:'qa'},rows)),h('div',{class:'nav'},h('button',{class:'btn ghost',type:'button',onclick:function(){window.print();}},'Print / Save as PDF')));
+  }
   function draw(){
     root.textContent='';
     if(!form.settings.accepting){ root.append(h('div',{class:'card head'},h('h1',{},form.title),h('p',{},form.settings.closedMessage))); return; }
@@ -95,6 +100,7 @@ function renderForm(root,form,onSubmit){
       onSubmit({answers:clean,submissionId:sid,website:trap.value}).then(function(extra){
         root.textContent='';
         root.append(h('div',{class:'card head'},h('h1',{},form.title),h('p',{},form.settings.confirmation),form.settings.anotherLink?h('button',{class:'link',onclick:function(){renderForm(root,form,onSubmit);}},'Submit another response'):null));
+        if(form.settings.showSummary!==false) root.append(summaryCard(clean));
         if(extra) root.append(extra);
       }).catch(function(e){ busy=false; btn.disabled=false; btn.textContent='Submit'; status.textContent=e.message||'Submit failed'; });
     }
